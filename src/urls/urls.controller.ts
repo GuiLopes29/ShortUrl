@@ -1,148 +1,118 @@
 import {
-  Controller,
-  Post,
   Body,
-  UseGuards,
-  Get,
-  Param,
+  Controller,
   Delete,
-  Res,
-  Put,
-  Headers,
-  HttpException,
+  Get,
+  HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { UrlsService } from './urls.service';
-import { JwtAuthGuard } from '../auth/jwt/jwt-auth.guard';
-import { GetUser } from '../auth/decorators/get-user.decorator';
-import { User } from '../users/entities/user.entity';
-import { Response } from 'express';
-import { JwtService } from '@nestjs/jwt';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
-  ApiTags,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
-  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { AuthUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import { CreateUrlDto } from './dto/create-url.dto';
+import { ListUrlsQueryDto } from './dto/list-urls.query.dto';
+import { UpdateUrlDto } from './dto/update-url.dto';
+import {
+  UrlListResponseDto,
+  UrlResponseDto,
+  UrlStatsDto,
+} from './dto/url-response.dto';
+import { UrlsService } from './urls.service';
 
-@ApiTags('URLs')
-@Controller()
+@ApiTags('urls')
+@Controller('urls')
 export class UrlsController {
-  constructor(
-    private readonly urlsService: UrlsService,
-    private readonly jwtService: JwtService,
-  ) {}
+  constructor(private readonly urlsService: UrlsService) {}
 
-  @Post('shorten')
-  @ApiOperation({ summary: 'Shorten a URL' })
-  @ApiResponse({
-    status: 201,
-    description: 'The URL has been successfully shortened.',
+  @Post()
+  @UseGuards(OptionalJwtAuthGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Shorten a URL',
+    description:
+      'Works without login (anonymous link). With a valid token, the link belongs to the user.',
   })
-  @ApiResponse({ status: 403, description: 'Forbidden.' })
-  async shortenUrl(
-    @Body('url') url: string,
-    @Headers('authorization') authHeader: string,
-  ) {
-    try {
-      let user: User | undefined;
-      if (authHeader) {
-        const token = authHeader.split(' ')[1];
-        const decoded = this.jwtService.decode(token) as {
-          sub: number;
-          email: string;
-        };
-        user = new User();
-        user.id = decoded.sub;
-        user.email = decoded.email;
-      }
-      return await this.urlsService.shortenUrl(url, user);
-    } catch (error) {
-      throw new HttpException(
-        'Failed to shorten URL' + error.message,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+  @ApiCreatedResponse({ type: UrlResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid URL, alias or expiration.' })
+  @ApiConflictResponse({ description: 'Alias already in use.' })
+  create(
+    @Body() dto: CreateUrlDto,
+    @CurrentUser() user?: AuthUser,
+  ): Promise<UrlResponseDto> {
+    return this.urlsService.create(dto, user?.id);
   }
 
-  @Get(':shortUrl')
-  @ApiOperation({ summary: 'Redirect to the original URL' })
-  @ApiResponse({ status: 302, description: 'Redirecting to the original URL.' })
-  @ApiResponse({ status: 404, description: 'URL not found.' })
-  async redirect(@Param('shortUrl') shortUrl: string, @Res() res: Response) {
-    try {
-      const url = await this.urlsService.findByShortUrl(shortUrl);
-      if (url) {
-        await this.urlsService.incrementClicks(url.id);
-        return res.redirect(url.originalUrl);
-      } else {
-        return res.status(404).json({ message: 'URL not found' });
-      }
-    } catch (error) {
-      throw new HttpException(
-        'Failed to redirect' + error.message,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-  }
-
-  @UseGuards(JwtAuthGuard)
   @Get()
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get all URLs for the user' })
-  @ApiResponse({ status: 200, description: 'Return all URLs for the user.' })
-  async findAllByUser(@GetUser() user: User) {
-    try {
-      return await this.urlsService.findAllByUser(user);
-    } catch (error) {
-      throw new HttpException(
-        'Failed to retrieve URLs' + error.message,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+  @ApiOperation({ summary: 'List my links (paginated)' })
+  @ApiOkResponse({ type: UrlListResponseDto })
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListUrlsQueryDto,
+  ): Promise<UrlListResponseDto> {
+    return this.urlsService.listForOwner(user.id, query.page, query.limit);
   }
 
+  @Get(':code/stats')
   @UseGuards(JwtAuthGuard)
-  @Put(':shortUrl')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Update the original URL of a shortened URL' })
-  @ApiResponse({
-    status: 200,
-    description: 'The URL has been successfully updated.',
+  @ApiOperation({
+    summary: 'Clicks of one of my links (total and last 30 days)',
   })
-  @ApiResponse({ status: 404, description: 'URL not found.' })
-  async updateUrl(
-    @Param('shortUrl') shortUrl: string,
-    @Body('url') url: string,
-    @GetUser() user: User,
-  ) {
-    try {
-      return await this.urlsService.updateUrl(shortUrl, url, user);
-    } catch (error) {
-      throw new HttpException(
-        'Failed to update URL' + error.message,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+  @ApiOkResponse({ type: UrlStatsDto })
+  @ApiNotFoundResponse()
+  stats(
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+  ): Promise<UrlStatsDto> {
+    return this.urlsService.stats(code, user.id);
   }
 
+  @Patch(':code')
   @UseGuards(JwtAuthGuard)
-  @Delete(':shortUrl')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Delete a shortened URL' })
-  @ApiResponse({
-    status: 200,
-    description: 'The URL has been successfully deleted.',
-  })
-  @ApiResponse({ status: 404, description: 'URL not found.' })
-  async deleteUrl(@Param('shortUrl') shortUrl: string, @GetUser() user: User) {
-    try {
-      return await this.urlsService.deleteUrl(shortUrl, user);
-    } catch (error) {
-      throw new HttpException(
-        'Failed to delete URL' + error.message,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+  @ApiOperation({ summary: 'Change the destination and/or expiration' })
+  @ApiOkResponse({ type: UrlResponseDto })
+  @ApiNotFoundResponse()
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+    @Body() dto: UpdateUrlDto,
+  ): Promise<UrlResponseDto> {
+    return this.urlsService.update(code, user.id, dto);
+  }
+
+  @Delete(':code')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete one of my links' })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse()
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+  ): Promise<void> {
+    return this.urlsService.remove(code, user.id);
   }
 }

@@ -1,37 +1,31 @@
+import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import * as morgan from 'morgan';
-import * as fs from 'fs';
-import * as path from 'path';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  const port = process.env.PORT || 3000;
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  configureApp(app);
 
-  const config = new DocumentBuilder()
-    .setTitle('Short URL API')
-    .setDescription('API for shortening URLs')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
-
-  const logDirectory = path.join(__dirname, 'logs');
-  if (!fs.existsSync(logDirectory)) {
-    fs.mkdirSync(logDirectory);
-  }
-  const logStream = fs.createWriteStream(
-    path.join(logDirectory, 'access.log'),
-    {
-      flags: 'a',
-    },
+  const document = SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder()
+      .setTitle('ShortUrl API')
+      .setDescription(
+        'Encurtador de URLs com autenticação JWT, cache em Redis e contagem de cliques em fila.',
+      )
+      .setVersion('2.0')
+      .addBearerAuth()
+      .build(),
   );
+  SwaggerModule.setup('docs', app, document);
 
-  app.use(morgan('combined', { stream: logStream }));
+  const port = app.get(ConfigService).get<number>('PORT', 3000);
   await app.listen(port);
-
-  console.log(`Application is running on: ${await app.getUrl()}`);
+  Logger.log(`API on ${await app.getUrl()} (docs at /docs)`, 'Bootstrap');
 }
-bootstrap();
+
+void bootstrap();

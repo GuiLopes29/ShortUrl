@@ -1,57 +1,47 @@
 import {
-  Entity,
   Column,
-  PrimaryGeneratedColumn,
-  ManyToOne,
   CreateDateColumn,
-  UpdateDateColumn,
-  BeforeInsert,
-  BeforeUpdate,
+  DeleteDateColumn,
+  Entity,
   JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
-@Entity()
+@Entity({ name: 'urls' })
 export class Url {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column()
+  /** Único inclusive entre links apagados: um código antigo nunca passa a apontar para outro lugar. */
+  @Column({ length: 32, unique: true })
+  code: string;
+
+  @Column({ name: 'original_url', type: 'text' })
   originalUrl: string;
 
-  @Column()
-  shortUrl: string;
-
-  @Column({ default: 0 })
+  @Column({ type: 'int', default: 0 })
   clicks: number;
 
-  @CreateDateColumn()
-  createdAt: Date;
-
-  @UpdateDateColumn()
-  updatedAt: Date;
-
-  @Column({ type: 'timestamp' })
+  @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt: Date;
 
-  @Column({ nullable: true })
-  deletedAt: Date;
+  /** Exclusão lógica: o TypeORM já ignora estas linhas nas consultas normais. */
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt: Date | null;
 
-  @ManyToOne(() => User, (user) => user.urls)
-  @JoinColumn({ name: 'userId' })
-  user: User;
+  @Column({ name: 'owner_id', type: 'int', nullable: true })
+  ownerId: number | null;
 
-  @BeforeInsert()
-  setExpirationDate() {
-    const expirationDate = new Date();
-    expirationDate.setDate(expirationDate.getDate() + 120);
-    this.expiresAt = expirationDate;
-  }
+  @ManyToOne(() => User, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'owner_id' })
+  owner?: User | null;
 
-  @BeforeUpdate()
-  updateExpirationDate() {
-    const expirationDate = new Date();
-    expirationDate.setDate(expirationDate.getDate() + 120);
-    this.expiresAt = expirationDate;
-  }
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
 }

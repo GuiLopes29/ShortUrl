@@ -36,3 +36,5 @@ lerna-debug.log*
 
 # misc
 .env
+# TypeScript incremental
+*.tsbuildinfo

@@ -1,110 +1,120 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { AuthService } from './auth.service';
-import { UsersService } from '../users/users.service';
+import { ConflictException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { CreateUserDto } from '../users/dto/create-user.dto';
-import { User } from '../users/entities/user.entity';
 import * as bcrypt from 'bcrypt';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
+import { User } from '../users/entities/user.entity';
+import { UsersService } from '../users/users.service';
+import { AuthService } from './auth.service';
 
-const mockUsersService = () => ({
-  findOneByCriteria: jest.fn(),
-  create: jest.fn(),
-});
+jest.mock('bcrypt', () => ({ compare: jest.fn() }));
+const compare = bcrypt.compare as jest.Mock;
 
-const mockJwtService = () => ({
-  sign: jest.fn(),
-});
+function user(overrides: Partial<User> = {}): User {
+  return Object.assign(new User(), {
+    id: 1,
+    name: 'Maria',
+    email: 'maria@exemplo.com',
+    passwordHash: '$2b$12$hash',
+    ...overrides,
+  });
+}
 
 describe('AuthService', () => {
+  let users: jest.Mocked<
+    Pick<UsersService, 'findByEmailWithPassword' | 'create'>
+  >;
+  let jwt: jest.Mocked<Pick<JwtService, 'sign'>>;
   let service: AuthService;
-  let usersService: UsersService;
-  let jwtService: JwtService;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        AuthService,
-        { provide: UsersService, useFactory: mockUsersService },
-        { provide: JwtService, useFactory: mockJwtService },
-      ],
-    }).compile();
-
-    service = module.get<AuthService>(AuthService);
-    usersService = module.get<UsersService>(UsersService);
-    jwtService = module.get<JwtService>(JwtService);
+  beforeEach(() => {
+    compare.mockReset();
+    users = { findByEmailWithPassword: jest.fn(), create: jest.fn() };
+    jwt = { sign: jest.fn().mockReturnValue('signed.jwt.token') };
+    service = new AuthService(
+      users as unknown as UsersService,
+      jwt as unknown as JwtService,
+      new ConfigService({ JWT_EXPIRES_IN: '15m' }),
+    );
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
+  describe('validateCredentials', () => {
+    it('accepts the right password', async () => {
+      users.findByEmailWithPassword.mockResolvedValue(user());
+      compare.mockResolvedValue(true);
 
-  describe('validateUser', () => {
-    it('should return user data if validation is successful', async () => {
-      const email = 'test@example.com';
-      const password = 'password';
-      const user = { email, password: await bcrypt.hash(password, 10) } as User;
-
-      jest.spyOn(usersService, 'findOneByCriteria').mockResolvedValue(user);
-      jest.spyOn(bcrypt, 'compare').mockResolvedValue(true);
-
-      const result = await service.validateUser(email, password);
-      expect(result).toEqual({ email });
-    });
-
-    it('should throw UnauthorizedException if validation fails', async () => {
-      const email = 'test@example.com';
-      const password = 'password';
-
-      jest.spyOn(usersService, 'findOneByCriteria').mockResolvedValue(null);
-
-      await expect(service.validateUser(email, password)).rejects.toThrow(
-        UnauthorizedException,
+      await expect(
+        service.validateCredentials(' Maria@Exemplo.com ', 'certa'),
+      ).resolves.toEqual({
+        id: 1,
+        email: 'maria@exemplo.com',
+      });
+      expect(users.findByEmailWithPassword).toHaveBeenCalledWith(
+        'maria@exemplo.com',
       );
     });
-  });
 
-  describe('login', () => {
-    it('should return an access token', async () => {
-      const user = { email: 'test@example.com', id: 1 } as User;
-      const token = 'token';
+    it('rejects a wrong password', async () => {
+      users.findByEmailWithPassword.mockResolvedValue(user());
+      compare.mockResolvedValue(false);
 
-      jest.spyOn(jwtService, 'sign').mockReturnValue(token);
+      await expect(
+        service.validateCredentials('maria@exemplo.com', 'errada'),
+      ).resolves.toBeNull();
+    });
 
-      const result = await service.login(user);
-      expect(result).toEqual(token);
+    it('still runs bcrypt for an unknown email (no timing hint)', async () => {
+      users.findByEmailWithPassword.mockResolvedValue(null);
+      compare.mockResolvedValue(false);
+
+      await expect(
+        service.validateCredentials('ninguem@exemplo.com', 'x'),
+      ).resolves.toBeNull();
+      expect(compare).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('register', () => {
-    it('should create a new user and return user data', async () => {
-      const createUserDto: CreateUserDto = {
-        name: 'teste',
-        email: 'test@example.com',
-        password: 'password',
-      };
-      const user = { id: 1, email: createUserDto.email } as User;
+    const dto = {
+      name: 'Maria',
+      email: 'maria@exemplo.com',
+      password: 'senha-segura',
+    };
 
-      jest.spyOn(usersService, 'findOneByCriteria').mockResolvedValue(null);
-      jest.spyOn(usersService, 'create').mockResolvedValue(user);
+    it('rejects an email already in use', async () => {
+      users.findByEmailWithPassword.mockResolvedValue(user());
 
-      const result = await service.register(createUserDto);
-      expect(result).toEqual({ id: user.id, email: user.email });
-    });
-
-    it('should throw ConflictException if email is already in use', async () => {
-      const createUserDto: CreateUserDto = {
-        name: 'teste',
-        email: 'test@example.com',
-        password: 'password',
-      };
-      const user = { id: 1, email: createUserDto.email } as User;
-
-      jest.spyOn(usersService, 'findOneByCriteria').mockResolvedValue(user);
-
-      await expect(service.register(createUserDto)).rejects.toThrow(
+      await expect(service.register(dto)).rejects.toBeInstanceOf(
         ConflictException,
       );
+      expect(users.create).not.toHaveBeenCalled();
+    });
+
+    it('turns a concurrent duplicate insert into 409', async () => {
+      users.findByEmailWithPassword.mockResolvedValue(null);
+      users.create.mockRejectedValue(
+        new QueryFailedError(
+          'INSERT',
+          [],
+          Object.assign(new Error('dup'), { code: '23505' }),
+        ),
+      );
+
+      await expect(service.register(dto)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+  });
+
+  it('issues a bearer token with the user id as subject', () => {
+    expect(service.login({ id: 1, email: 'maria@exemplo.com' })).toEqual({
+      accessToken: 'signed.jwt.token',
+      tokenType: 'Bearer',
+      expiresIn: '15m',
+    });
+    expect(jwt.sign).toHaveBeenCalledWith({
+      sub: 1,
+      email: 'maria@exemplo.com',
     });
   });
 });
