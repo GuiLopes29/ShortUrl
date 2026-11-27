@@ -1,6 +1,6 @@
 {
   "name": "short-url",
-  "version": "0.0.1",
+  "version": "3.0.0",
   "description": "API de encurtamento de URLs com NestJS, PostgreSQL, Redis e BullMQ",
   "author": "Guilherme Lopes",
   "private": true,

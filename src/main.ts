@@ -17,7 +17,7 @@ async function bootstrap() {
       .setDescription(
         'Encurtador de URLs com autenticação JWT, cache em Redis e contagem de cliques em fila.',
       )
-      .setVersion('2.0')
+      .setVersion('3.0')
       .addBearerAuth()
       .build(),
   );

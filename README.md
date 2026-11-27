@@ -110,9 +110,9 @@ yarn lint && yarn typecheck
   - `429` no login.
 - **CI (GitHub Actions):** a cada push roda lint, tipos, unitários com cobertura e build. Num job separado, roda o e2e com Postgres 16 e Redis 7 como serviços.
 
-## O que mudou na versão 2
+## O que mudou na versão 3
 
-A primeira versão (2024) funcionava, mas tinha falhas que esta revisão corrigiu:
+As versões de 2024 (até a `v2.0.0`) funcionavam, mas tinham falhas que esta revisão corrigiu:
 
 - **Login sem conferir a senha:** o token era emitido para o e-mail e o id enviados no corpo. Agora o `LocalAuthGuard` valida as credenciais.
 - **JWT sem verificação na criação de links:** o token só era decodificado, então dava para criar links em nome de outra pessoa. Agora a assinatura é validada.
