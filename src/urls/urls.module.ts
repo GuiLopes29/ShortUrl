@@ -7,7 +7,6 @@ import { CodeGenerator } from './code-generator';
 import { UrlDailyClick } from './entities/url-daily-click.entity';
 import { Url } from './entities/url.entity';
 import { LinkCacheService } from './link-cache.service';
-import { RedirectController } from './redirect.controller';
 import { UrlsController } from './urls.controller';
 import { UrlsService } from './urls.service';
 
@@ -17,7 +16,7 @@ import { UrlsService } from './urls.service';
     BullModule.registerQueue({ name: CLICKS_QUEUE }),
   ],
   providers: [UrlsService, LinkCacheService, CodeGenerator, ClicksProcessor],
-  // A rota curinga GET /:code é registrada por último.
-  controllers: [UrlsController, RedirectController],
+  controllers: [UrlsController],
+  exports: [UrlsService],
 })
 export class UrlsModule {}

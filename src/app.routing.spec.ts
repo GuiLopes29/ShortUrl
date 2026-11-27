@@ -1,5 +1,6 @@
-import { GoneException } from '@nestjs/common';
+import { GoneException, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { RouterModule } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -13,20 +14,34 @@ import { UrlsService } from './urls/urls.service';
  * Sobe a camada HTTP de verdade (Express 5, prefixo, pipes, cabeçalhos)
  * com o serviço simulado: roda sem Postgres nem Redis.
  */
+const service = {
+  resolve: jest.fn(),
+  trackClick: jest.fn(),
+  create: jest.fn(),
+};
+
+@Module({
+  controllers: [UrlsController],
+  providers: [{ provide: UrlsService, useValue: service }],
+  exports: [UrlsService],
+})
+class FakeUrlsModule {}
+
+@Module({ imports: [FakeUrlsModule], controllers: [RedirectController] })
+class FakeRedirectModule {}
+
 describe('HTTP routing', () => {
   let app: NestExpressApplication;
   let http: App;
-  const service = {
-    resolve: jest.fn(),
-    trackClick: jest.fn(),
-    create: jest.fn(),
-  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ ignoreEnvFile: true })],
-      controllers: [UrlsController, RedirectController],
-      providers: [{ provide: UrlsService, useValue: service }],
+      imports: [
+        ConfigModule.forRoot({ ignoreEnvFile: true }),
+        FakeUrlsModule,
+        RouterModule.register([{ path: 'api', module: FakeUrlsModule }]),
+        FakeRedirectModule,
+      ],
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);

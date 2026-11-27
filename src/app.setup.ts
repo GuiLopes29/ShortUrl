@@ -1,8 +1,4 @@
-import {
-  ClassSerializerInterceptor,
-  RequestMethod,
-  ValidationPipe,
-} from '@nestjs/common';
+import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -21,9 +17,6 @@ export function configureApp(app: NestExpressApplication): void {
   }
 
   app.use(helmet());
-  app.setGlobalPrefix('api', {
-    exclude: [{ path: ':code', method: RequestMethod.GET }],
-  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
