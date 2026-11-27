@@ -1,0 +1,101 @@
+import { GoneException } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { configureApp } from './app.setup';
+import { RedirectController } from './urls/redirect.controller';
+import { UrlsController } from './urls/urls.controller';
+import { UrlsService } from './urls/urls.service';
+
+/**
+ * Sobe a camada HTTP de verdade (Express 5, prefixo, pipes, cabeçalhos)
+ * com o serviço simulado: roda sem Postgres nem Redis.
+ */
+describe('HTTP routing', () => {
+  let app: NestExpressApplication;
+  let http: App;
+  const service = {
+    resolve: jest.fn(),
+    trackClick: jest.fn(),
+    create: jest.fn(),
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [ConfigModule.forRoot({ ignoreEnvFile: true })],
+      controllers: [UrlsController, RedirectController],
+      providers: [{ provide: UrlsService, useValue: service }],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+    http = app.getHttpServer();
+  });
+
+  afterAll(() => app.close());
+  beforeEach(() => jest.clearAllMocks());
+
+  it('redirects at the root, outside the /api prefix, without browser caching', async () => {
+    service.resolve.mockResolvedValue({ id: 3, url: 'https://destino.com' });
+
+    const res = await request(http).get('/abc1234').expect(302);
+
+    expect(res.headers.location).toBe('https://destino.com');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(service.resolve).toHaveBeenCalledWith('abc1234');
+    expect(service.trackClick).toHaveBeenCalledWith(3);
+  });
+
+  it('maps service errors to their HTTP status (410 for expired)', async () => {
+    service.resolve.mockRejectedValue(new GoneException('Link has expired'));
+
+    await request(http).get('/abc1234').expect(410);
+    expect(service.trackClick).not.toHaveBeenCalled();
+  });
+
+  it('serves the API only under /api', async () => {
+    service.create.mockResolvedValue({ code: 'abc1234' });
+
+    await request(http)
+      .post('/api/urls')
+      .send({ url: 'https://destino.com' })
+      .expect(201);
+    await request(http)
+      .post('/urls')
+      .send({ url: 'https://destino.com' })
+      .expect(404);
+  });
+
+  it('validates and whitelists the body before reaching the service', async () => {
+    await request(http)
+      .post('/api/urls')
+      .send({ url: 'ftp://destino.com' })
+      .expect(400);
+    await request(http)
+      .post('/api/urls')
+      .send({ url: 'https://destino.com', ownerId: 1 })
+      .expect(400);
+    await request(http)
+      .post('/api/urls')
+      .send({ url: 'https://destino.com', expiresInDays: '0' })
+      .expect(400);
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('converts numeric strings and applies security headers', async () => {
+    service.create.mockResolvedValue({ code: 'abc1234' });
+
+    const res = await request(http)
+      .post('/api/urls')
+      .send({ url: 'https://destino.com', expiresInDays: '30' })
+      .expect(201);
+
+    expect(service.create).toHaveBeenCalledWith(
+      expect.objectContaining({ expiresInDays: 30 }),
+      undefined,
+    );
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+});
