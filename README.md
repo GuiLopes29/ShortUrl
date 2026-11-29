@@ -87,6 +87,34 @@ yarn migration:run
 yarn start:dev
 ```
 
+## Deploy (Render + Neon, grátis)
+
+**O que roda onde:**
+
+- API (Docker): Render, web service no plano free.
+- Redis (cache e fila de cliques): Render Key Value, plano free, só acesso interno.
+- Postgres: Neon, plano free.
+
+O `render.yaml` na raiz descreve a API e o Redis. O Postgres é criado à mão no Neon.
+
+**Passo a passo:**
+
+1. No Neon, crie um projeto na região **AWS US East (N. Virginia)**, a mesma do Render, e copie a connection string (`postgresql://...?sslmode=require&channel_binding=require`). Troque `sslmode=require` por `sslmode=verify-full`: o comportamento é o mesmo (o certificado é validado), mas some o aviso que o `pg` escreve no log.
+2. No Render, clique em **New > Blueprint** e aponte para este repositório (branch `main`).
+3. Quando o Render pedir, preencha:
+   - `DATABASE_URL`: a connection string do Neon.
+   - `PUBLIC_BASE_URL`: a URL pública da API, ex. `https://shorturl-api.onrender.com`.
+4. Aguarde o build. As migrations rodam sozinhas na subida (`DB_MIGRATIONS_RUN=true`). Teste em `/api/health` e em `/docs`.
+5. Domínio próprio (opcional): em **Settings > Custom Domains** do serviço, adicione um subdomínio (ex. `s.seudominio.com`) e crie o CNAME que o Render indicar no seu DNS. Depois atualize `PUBLIC_BASE_URL` para o novo endereço.
+
+O `JWT_SECRET` é gerado pelo Blueprint, e o `REDIS_URL` vem do Key Value criado junto.
+
+**Limitações do plano grátis:**
+
+- O serviço dorme após um tempo sem requisições. A primeira chamada depois disso demora para acordar a API.
+- O Key Value free não tem persistência. Se reiniciar, o cache e os cliques ainda na fila podem se perder. Tudo bem: o banco é a fonte da verdade.
+- Os limites exatos dos planos mudam. Confira nas páginas de preço do Render e do Neon.
+
 ## Testes
 
 ```bash

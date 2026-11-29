@@ -24,7 +24,8 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document);
 
   const port = app.get(ConfigService).get<number>('PORT', 3000);
-  await app.listen(port);
+  // 0.0.0.0 explícito: o Render só alcança a API se ela escutar em todas as interfaces.
+  await app.listen(port, '0.0.0.0');
   Logger.log(`API on ${await app.getUrl()} (docs at /docs)`, 'Bootstrap');
 }
 
