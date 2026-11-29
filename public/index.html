@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Encurtador de URLs com NestJS, Redis, BullMQ e Postgres." />
+    <title>Encurtador de URLs</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>Encurtador de URLs</h1>
+      <p class="sub">Cole um link longo e receba um curto, pronto para compartilhar.</p>
+
+      <form id="form" novalidate>
+        <label for="url">URL longa</label>
+        <input id="url" name="url" type="url" inputmode="url" placeholder="https://exemplo.com.br/uma/pagina/bem/longa" required autocomplete="off" />
+
+        <details>
+          <summary>Personalizar</summary>
+          <label for="alias">Alias (opcional)</label>
+          <input id="alias" name="alias" type="text" placeholder="promo-natal" pattern="[A-Za-z0-9_\-]{4,32}" maxlength="32" autocomplete="off" />
+          <small>4 a 32 caracteres: letras, números, _ e -</small>
+        </details>
+
+        <button id="submit" type="submit">Encurtar</button>
+      </form>
+
+      <div id="error" class="error" role="alert" aria-live="assertive" hidden></div>
+
+      <div id="result" class="result" aria-live="polite" hidden>
+        <span class="label">Seu link curto</span>
+        <div class="row">
+          <a id="short" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <button id="copy" type="button" class="secondary">Copiar</button>
+        </div>
+      </div>
+
+      <p class="how">
+        <strong>Como funciona:</strong> o redirecionamento é servido do cache Redis, os cliques entram numa fila BullMQ e um worker os grava no Postgres.
+      </p>
+    </main>
+
+    <footer>
+      <a href="/docs">Documentação da API</a>
+      <a href="https://github.com/GuiLopes29/ShortUrl" target="_blank" rel="noopener noreferrer">Código no GitHub</a>
+      <a href="https://lopez.dev.br" target="_blank" rel="noopener noreferrer">Portfólio</a>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

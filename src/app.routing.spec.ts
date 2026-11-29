@@ -63,6 +63,21 @@ describe('HTTP routing', () => {
     expect(service.trackClick).toHaveBeenCalledWith(3);
   });
 
+  it('serves the frontend at / and its assets, leaving /:code to the redirect', async () => {
+    const page = await request(http).get('/').expect(200);
+    expect(page.headers['content-type']).toMatch(/text\/html/);
+    expect(page.text).toContain('Encurtador de URLs');
+    expect(page.headers['content-security-policy']).toContain(
+      "script-src 'self'",
+    );
+    await request(http).get('/app.js').expect(200);
+    await request(http).get('/styles.css').expect(200);
+
+    service.resolve.mockResolvedValue({ id: 9, url: 'https://destino.com' });
+    await request(http).get('/missing1').expect(302);
+    expect(service.resolve).toHaveBeenCalledWith('missing1');
+  });
+
   it('maps service errors to their HTTP status (410 for expired)', async () => {
     service.resolve.mockRejectedValue(new GoneException('Link has expired'));
 

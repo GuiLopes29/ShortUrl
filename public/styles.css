@@ -1,0 +1,48 @@
+:root {
+  --bg: #f4f6fb; --card: #fff; --text: #1b2033; --muted: #5d6580; --border: #d5dae8;
+  --accent: #4f46e5; --accent-text: #fff; --err-bg: #fdecec; --err: #a31d1d; --ok-bg: #eef2ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1220; --card: #181c30; --text: #e8eaf6; --muted: #9aa2c4; --border: #2c3254;
+    --accent: #818cf8; --accent-text: #0f1220; --err-bg: #3a1717; --err: #ffb4b4; --ok-bg: #20254a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 1.25rem; padding: 1.5rem 1rem; background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.card {
+  width: 100%; max-width: 560px; padding: 2rem 1.5rem; background: var(--card);
+  border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.08);
+}
+h1 { margin: 0 0 0.25rem; font-size: 1.75rem; }
+.sub, small, .how { color: var(--muted); }
+.sub { margin: 0 0 1.5rem; }
+label { display: block; margin: 0 0 0.35rem; font-weight: 600; font-size: 0.9rem; }
+input {
+  width: 100%; padding: 0.75rem 0.85rem; font: inherit; color: inherit; background: transparent;
+  border: 1px solid var(--border); border-radius: 10px;
+}
+details { margin: 0.9rem 0; }
+summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 0.6rem; }
+small { display: block; margin-top: 0.3rem; font-size: 0.8rem; }
+button {
+  padding: 0.75rem 1.25rem; font: inherit; font-weight: 600; color: var(--accent-text); background: var(--accent);
+  border: 0; border-radius: 10px; cursor: pointer;
+}
+form > button { width: 100%; margin-top: 0.9rem; }
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: 0.5rem 1rem; }
+button[disabled] { opacity: 0.6; cursor: progress; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.error { margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 10px; background: var(--err-bg); color: var(--err); }
+.result { margin-top: 1rem; padding: 1rem; border-radius: 10px; background: var(--ok-bg); }
+.label { font-size: 0.8rem; color: var(--muted); }
+.row { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.row a { color: var(--accent); font-weight: 700; word-break: break-all; }
+.how { margin: 1.5rem 0 0; font-size: 0.85rem; }
+footer { display: flex; gap: 1.25rem; flex-wrap: wrap; justify-content: center; font-size: 0.9rem; }
+footer a { color: var(--muted); }
+[hidden] { display: none !important; }

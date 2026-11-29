@@ -23,4 +23,10 @@ describe('CodeGenerator', () => {
 
     expect(sample.size).toBe(10_000);
   });
+
+  it('cannot collide with static files: their names are not valid codes', () => {
+    for (const file of ['index.html', 'app.js', 'styles.css', 'favicon.svg']) {
+      expect(CODE_PATTERN.test(file)).toBe(false);
+    }
+  });
 });

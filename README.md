@@ -66,6 +66,7 @@ GET /:code
 | GET | `/api/urls/:code/stats` | dono | Total de cliques e os últimos 30 dias |
 | PATCH | `/api/urls/:code` | dono | Troca o destino e/ou a validade |
 | DELETE | `/api/urls/:code` | dono | Apaga o link |
+| GET | `/` | público | Página para encurtar links (HTML estático da pasta `public/`) |
 | GET | `/:code` | público | Redireciona |
 | GET | `/api/health` | público | Status do Postgres e do Redis |
 
@@ -75,7 +76,7 @@ GET /:code
 
 ```bash
 docker compose up --build
-# API: http://localhost:3000 · Swagger: http://localhost:3000/docs
+# Página: http://localhost:3000 · Swagger: http://localhost:3000/docs
 ```
 
 **Sem Docker para a API** (precisa de um Postgres e um Redis acessíveis):
